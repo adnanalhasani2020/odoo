@@ -51,6 +51,7 @@ class SaleOrder(models.Model):
         )
         if reason:
             messages = {
+                "consent_required": _("يجب أن يوافق صاحب الحساب وفرد الأسرة على الشروط الحالية."),
                 "inactive": _("التفويض متوقف أو خارج فترة الصلاحية."),
                 "limit_exceeded": _("إجمالي الطلب يتجاوز المتبقي من سقف التفويض."),
                 "not_allowed": _("يوجد صنف خارج قائمة السماح."),

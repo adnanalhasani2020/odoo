@@ -10,7 +10,7 @@
                            options="{'no_create': True}"/>
                     <field name="family_delegation_id" string="التفويض" readonly="state not in ('draft', 'sent')"
                            required="family_buyer_id" options="{'no_create': True}"
-                           domain="[('owner_id', '=', partner_id), ('member_id', '=', family_buyer_id), ('company_id', '=', company_id), ('enabled', '=', True)]"/>
+                           domain="[('owner_id', '=', partner_id), ('member_id', '=', family_buyer_id), ('company_id', '=', company_id), ('enabled', '=', True), ('consent', '=', 'accepted')]"/>
                 </group>
             </xpath>
         </field>
