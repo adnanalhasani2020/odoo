@@ -1,3 +1,5 @@
 id,name,model_id,group_id/id,operation,domain
 access_family_admin,Family administration,matjari.family.delegation,base.group_system,cru,
 family_store_rule,Family by company,matjari.family.delegation,,crud,"[('company_id', 'in', company_ids)]"
+access_family_event,Family history,matjari.family.event,base.group_system,r,
+family_event_company,Family history by company,matjari.family.event,,crud,"[('company_id', 'in', company_ids)]"

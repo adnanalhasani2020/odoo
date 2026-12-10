@@ -48,3 +48,56 @@ class FamilyDelegation(models.Model):
             mode=self.mode, selected=self.product_ids.ids, basket=products.ids,
             limit=self.spending_limit, spent=spent, total=total,
         )
+
+    event_ids = fields.One2many("matjari.family.event", "delegation_id", readonly=True)
+    reserved = fields.Monetary(compute="_compute_usage")
+    remaining = fields.Monetary(compute="_compute_usage")
+    revision = fields.Integer(default=0, copy=False, readonly=True)
+
+    @api.depends("event_ids.amount", "spending_limit")
+    def _compute_usage(self):
+        for rule in self:
+            currency = rule.currency_id or self.env.company.currency_id
+            rule.reserved = currency.round(sum(rule.event_ids.mapped("amount")))
+            rule.remaining = currency.round(rule.spending_limit - rule.reserved)
+
+    def write(self, vals):
+        if "revision" in vals:
+            raise ValidationError(_("يتولى النظام تحديث سجل الاستخدام."))
+        self.check_access("write")
+        self.lock_for_update()
+        if {"owner_id", "member_id", "company_id", "date_from"} & vals.keys() and self.mapped("event_ids"):
+            raise ValidationError(_("لا يمكن تغيير أطراف التفويض أو بدايته بعد استخدامه."))
+        result = super().write(vals)
+        for rule in self:
+            if rule.remaining < 0:
+                raise ValidationError(_("السقف الجديد أقل من المبلغ المستخدم."))
+        return result
+
+    def _record_event(self, order, amount, kind):
+        self.ensure_one()
+        # Update the locked row so a concurrent stale transaction cannot reuse its balance.
+        super().write({"revision": self.revision + 1})
+        self.env["matjari.family.event"].sudo().with_context({}).create({
+            "delegation_id": self.id, "order_id": order.id, "amount": amount,
+            "kind": kind, "actor_id": self.env.uid, "currency_id": order.currency_id.id,
+            "company_id": order.company_id.id, "member_id": self.member_id.id,
+            "owner_id": self.owner_id.id,
+        })
+
+
+class FamilyEvent(models.Model):
+    _name = "matjari.family.event"
+    _description = "Family purchase limit history"
+    _order = "id desc"
+
+    delegation_id = fields.Many2one("matjari.family.delegation", required=True, ondelete="restrict", index=True)
+    order_id = fields.Many2one("sale.order", required=True, ondelete="restrict", index=True)
+    actor_id = fields.Many2one("res.users", required=True, ondelete="restrict")
+    member_id = fields.Many2one("res.partner", required=True, ondelete="restrict")
+    owner_id = fields.Many2one("res.partner", required=True, ondelete="restrict")
+    company_id = fields.Many2one("res.company", required=True, ondelete="restrict")
+    currency_id = fields.Many2one("res.currency", required=True, ondelete="restrict")
+    amount = fields.Monetary(required=True)
+    kind = fields.Selection([("reserve", "حجز"), ("release", "إلغاء الحجز")], required=True)
+    _once = models.Constraint("UNIQUE(order_id, kind)", "سُجلت هذه العملية من قبل.")
