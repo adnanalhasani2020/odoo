@@ -1,0 +1,51 @@
+<odoo>
+    <record id="delegation_list" model="ir.ui.view">
+        <field name="name">matjari.family.delegation.list</field>
+        <field name="model">matjari.family.delegation</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="not enabled">
+                <field name="owner_id" string="صاحب الحساب"/>
+                <field name="member_id" string="المفوّض"/>
+                <field name="company_id" string="المتجر"/>
+                <field name="date_to" string="آخر يوم"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="spending_limit" string="السقف"/>
+                <field name="enabled" string="مفعّل"/>
+            </list>
+        </field>
+    </record>
+    <record id="delegation_form" model="ir.ui.view">
+        <field name="name">matjari.family.delegation.form</field>
+        <field name="model">matjari.family.delegation</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group string="تفويض الشراء">
+                        <field name="company_id" string="المتجر"/>
+                        <field name="owner_id" string="صاحب الحساب"/>
+                        <field name="member_id" string="فرد الأسرة"/>
+                        <field name="enabled" string="تفعيل التفويض"/>
+                    </group>
+                    <group string="حدود الشراء">
+                        <field name="date_from" string="من تاريخ"/>
+                        <field name="date_to" string="حتى نهاية يوم"/>
+                        <field name="currency_id" invisible="True"/>
+                        <field name="spending_limit" string="سقف الفترة"/>
+                        <field name="mode" widget="radio" string="سياسة الأصناف"/>
+                        <field name="product_ids" widget="many2many_tags" string="الأصناف"/>
+                        <div colspan="2" invisible="mode != 'block' or product_ids">
+                            قائمة الحظر فارغة، كل الأصناف مسموحة.
+                        </div>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="delegation_action" model="ir.actions.act_window">
+        <field name="name">تفويضات الشراء</field>
+        <field name="res_model">matjari.family.delegation</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="family_root" name="الأسرة" groups="base.group_system"/>
+    <menuitem id="family_delegations" parent="family_root" action="delegation_action"/>
+</odoo>
