@@ -2,10 +2,11 @@ from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 
 from .policy import rejection
+from .inputs import phone_key
 from .consent import transition
 
 
-CONSENT_FIELDS = {"consent", "consent_version", "invited_by", "invited_at", "decided_by", "decided_at"}
+CONSENT_FIELDS = {"approved_catalog", "consent", "consent_version", "invited_by", "invited_at", "decided_by", "decided_at"}
 TERMS = {"owner_id", "member_id", "company_id", "date_from", "date_to",
          "spending_limit", "mode", "product_ids", "enabled"}
 
@@ -18,6 +19,8 @@ class FamilyDelegation(models.Model):
 
     company_id = fields.Many2one("res.company", required=True, ondelete="restrict",
                                  default=lambda self: self.env.company)
+    store_account_id = fields.Many2one("matjari.family.account", copy=False, readonly=True, ondelete="restrict")
+    recipient_id = fields.Many2one("matjari.family.account", copy=False, readonly=True, ondelete="restrict")
     currency_id = fields.Many2one(related="company_id.currency_id")
     owner_id = fields.Many2one("res.partner", required=True, check_company=True, ondelete="restrict")
     member_id = fields.Many2one("res.partner", required=True, check_company=True, ondelete="restrict")
@@ -33,6 +36,7 @@ class FamilyDelegation(models.Model):
         ("draft", "بانتظار صاحب الحساب"), ("pending", "بانتظار فرد الأسرة"),
         ("accepted", "مقبول"), ("rejected", "مرفوض"), ("revoked", "مسحوب"),
     ], required=True, default="draft", copy=False, readonly=True)
+    approved_catalog = fields.Json(copy=False, readonly=True)
     consent_version = fields.Integer(default=0, copy=False, readonly=True)
     invited_by = fields.Many2one("res.users", copy=False, readonly=True, ondelete="restrict")
     invited_at = fields.Datetime(copy=False, readonly=True)
@@ -41,7 +45,7 @@ class FamilyDelegation(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        clean = [dict(vals, consent="draft", consent_version=0, invited_by=False,
+        clean = [dict(vals, approved_catalog=False, consent="draft", consent_version=0, invited_by=False,
                       invited_at=False, decided_by=False, decided_at=False) for vals in vals_list]
         return super().create(clean)
 
@@ -57,6 +61,7 @@ class FamilyDelegation(models.Model):
                 "start": str(self.date_from), "end": str(self.date_to),
                 "limit": self.spending_limit, "currency": self.currency_id.id,
                 "mode": self.mode, "enabled": self.enabled,
+                "catalog": self.approved_catalog,
                 "products": self.with_context(active_test=False).product_ids.ids,
             },
         })
@@ -81,8 +86,15 @@ class FamilyDelegation(models.Model):
         changes = {"consent": target, "consent_version": expected + 1}
         if target in ("pending", "accepted"):
             today = fields.Date.context_today(rule.with_context(tz=rule.company_id.partner_id.tz or "UTC"))
-            if not rule.enabled or today > rule.date_to or not rule.member_id.active or not rule.owner_id.active:
+            if not rule._registration_valid() or not rule.enabled or today > rule.date_to or not rule.member_id.active or not rule.owner_id.active:
                 return False
+        if rule.store_account_id and target in ("pending", "accepted"):
+            catalog = sorted(rule.store_account_id._catalog().ids)
+            if not catalog or not set(rule.product_ids.ids).issubset(catalog):
+                return False
+            if target == "accepted" and rule.approved_catalog != catalog:
+                return False
+            changes["approved_catalog"] = catalog
         if target == "pending":
             changes.update(invited_by=actor.id, invited_at=fields.Datetime.now(),
                            decided_by=False, decided_at=False)
@@ -92,10 +104,23 @@ class FamilyDelegation(models.Model):
         rule._log_consent(decision, actor.id)
         return True
 
+    def _registration_valid(self):
+        self.ensure_one()
+        rule = self.sudo()
+        account, recipient = rule.store_account_id, rule.recipient_id
+        if not account and not recipient:
+            # Existing delegations explicitly prepared by the store administrator.
+            return True
+        return bool(account and recipient and account.can_delegate and rule.company_id.active
+                    and account.company_id == recipient.company_id == rule.company_id
+                    and account.partner_id == rule.owner_id and recipient.partner_id == rule.member_id
+                    and recipient.invitation_phone
+                    and recipient.invitation_phone == phone_key(rule.member_id.phone))
+
     def _has_consent(self):
         self.ensure_one()
         rule = self.sudo()
-        return (rule.consent == "accepted" and rule.invited_by.active and rule.decided_by.active
+        return (rule._registration_valid() and rule.consent == "accepted" and rule.invited_by.active and rule.decided_by.active
                 and rule.invited_by.partner_id == rule.owner_id
                 and rule.decided_by.partner_id == rule.member_id
                 and rule.owner_id.active and rule.member_id.active
@@ -121,6 +146,10 @@ class FamilyDelegation(models.Model):
         self.check_access("read")
         if not self._has_consent():
             return "consent_required"
+        if self.store_account_id and not set(products.ids).issubset(
+            set(self.store_account_id._catalog().ids).intersection(self.approved_catalog or [])
+        ):
+            return "not_allowed"
         return rejection(
             enabled=self.enabled, owner=self.owner_id.id, member=self.member_id.id,
             company=self.company_id.id, currency=self.currency_id.id,
@@ -143,6 +172,8 @@ class FamilyDelegation(models.Model):
             rule.remaining = currency.round(rule.spending_limit - rule.reserved)
 
     def write(self, vals):
+        if {"store_account_id", "recipient_id"}.intersection(vals):
+            raise ValidationError(_("لا يمكن تغيير ارتباط التفويض بتسجيل المتجر."))
         if CONSENT_FIELDS.intersection(vals):
             raise ValidationError(_("تتم الموافقة من حساب كل طرف في البوابة."))
         if "revision" in vals:
@@ -156,7 +187,7 @@ class FamilyDelegation(models.Model):
         if TERMS.intersection(vals):
             for rule in self:
                 super(FamilyDelegation, rule).write(dict(
-                    vals, consent="draft", consent_version=rule.consent_version + 1,
+                    vals, approved_catalog=False, consent="draft", consent_version=rule.consent_version + 1,
                     invited_by=False, invited_at=False, decided_by=False, decided_at=False,
                 ))
                 rule._log_consent("reset", self.env.uid)

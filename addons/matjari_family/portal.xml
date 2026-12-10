@@ -9,7 +9,12 @@
             <main dir="rtl" class="container py-3">
                 <h2>تفويضات الأسرة</h2>
                 <p class="text-muted">راجع المتجر والمبلغ والأصناف. يمكنك سحب موافقتك دون إلغاء الطلبات المؤكدة سابقاً.</p>
-                <div t-if="failed" class="alert alert-warning" role="alert">تعذّر تنفيذ القرار. راجع حالة التفويض وتاريخه ثم أعد المحاولة.</div>
+                <div t-if="accounts" class="mb-4">
+                    <h3 class="h5">تفويض جديد في أحد متاجرك</h3>
+                    <a t-foreach="accounts" t-as="shop" class="btn btn-outline-primary m-1"
+                       t-att-href="'/my/family/store/%s' % shop.id" t-out="shop.company_id.name"/>
+                </div>
+                <div t-if="failed" class="alert alert-warning" role="alert">تعذّر إتمام الطلب. راجع اعتماد الرقم والشروط والتاريخ. إذا كان التفويض موجوداً فعدّله من بطاقته.</div>
                 <div t-if="not rules" class="alert alert-info">لا توجد تفويضات أو دعوات مرتبطة بحسابك.</div>
                 <div class="row g-3">
                     <div t-foreach="rules" t-as="rule" class="col-12 col-lg-6">
@@ -33,8 +38,16 @@
                                 <strong t-else="">تُحظر هذه الأصناف ويُسمح بالباقي</strong>
                                 <p class="mt-2">
                                     <span t-foreach="rule.product_ids" t-as="item" class="badge text-bg-light m-1" t-out="item.display_name"/>
-                                    <span t-if="not rule.product_ids and rule.mode == 'block'">كل الأصناف مسموحة</span>
+                                    <span t-if="not rule.product_ids and rule.mode == 'block'">كل الأصناف المتاحة للتفويض مسموحة</span>
                                 </p>
+                                <details t-if="rule.store_account_id and rule.mode == 'block'" class="mb-3">
+                                    <summary>عرض الأصناف المسموحة ضمن اعتماد المتجر</summary>
+                                    <div t-foreach="rule.store_account_id._catalog()" t-as="product">
+                                        <span t-if="product not in rule.product_ids and (rule.consent == 'draft' or product.id in (rule.approved_catalog or []))" t-out="product.display_name"/>
+                                    </div>
+                                </details>
+                                <a t-if="owner and rule.store_account_id and rule.store_account_id in accounts"
+                                   class="btn btn-outline-primary mb-2" t-att-href="'/my/family/store/%s?edit=%s' % (rule.store_account_id.id, rule.id)">تعديل الشروط</a>
                                 <form method="post" t-att-action="'/my/family/%s/decision' % rule.id" class="d-flex flex-wrap gap-2">
                                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                     <input type="hidden" name="version" t-att-value="rule.consent_version"/>
