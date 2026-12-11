@@ -12,6 +12,8 @@ class TestFamilyStore(TransactionCase):
         cls.member = new_test_user(cls.env, login="store_member", groups="base.group_portal")
         cls.product, cls.other = cls.env["product.product"].create([{"name": "Rice"}, {"name": "Tea"}])
         cls.member.partner_id.phone = "+967712345678"
+        cls.identity_model = cls.env["matjari.phone.identity"].sudo()
+        cls.identity_model._bind(cls.member, "+967712345678", "sms")
         Account = cls.env["matjari.family.account"]
         cls.account = Account.create({"partner_id": cls.owner.partner_id.id, "can_delegate": True,
                                       "product_ids": [Command.set(cls.product.ids)]})
@@ -52,3 +54,7 @@ class TestFamilyStore(TransactionCase):
             buyer=rule.member_id, debtor=rule.owner_id, store=rule.company_id, currency=rule.currency_id,
             products=self.other, business_date=fields.Date.today(), spent=0, total=10)
         self.assertEqual(result, "not_allowed")
+
+    def test_contact_phone_without_platform_identity_cannot_be_invited(self):
+        self.identity_model.search([("user_id", "=", self.member.id)]).unlink()
+        self.assertFalse(self.account.with_user(self.owner)._save_terms(**self.base))

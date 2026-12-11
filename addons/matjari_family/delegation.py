@@ -114,7 +114,7 @@ class FamilyDelegation(models.Model):
         return bool(account and recipient and account.can_delegate and rule.company_id.active
                     and account.company_id == recipient.company_id == rule.company_id
                     and account.partner_id == rule.owner_id and recipient.partner_id == rule.member_id
-                    and recipient.invitation_phone
+                    and recipient._verified_recipient()
                     and recipient.invitation_phone == phone_key(rule.member_id.phone))
 
     def _has_consent(self):

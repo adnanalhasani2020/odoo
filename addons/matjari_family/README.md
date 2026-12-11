@@ -38,3 +38,7 @@
 Run standalone checks with `python3 addons/matjari_family/check_policy.py` and `python3 addons/matjari_family/check_consent.py` and `python3 addons/matjari_family/check_inputs.py`.
 For a disposable PostgreSQL database with Odoo dependencies installed, run
 `./odoo-bin -d family_test -i matjari_family --test-enable --test-tags /matjari_family --stop-after-init`.
+
+## أرقام الدعوات الموثقة
+
+عند التثبيت أو الترقية أضف فرع 20.0 من odoo-phone-identity إلى مسار إضافات الخادم. يجب أن يكون رقم استقبال الدعوات موثقاً في حساب المنصة النشط لنفس الشخص في المتجر، ويستمر فحص الهوية عند الموافقة والشراء. الربط الإداري اليدوي لجهة اتصال لا يكفي. يبقى الاعتماد الإداري المستقل عن دعوات الأرقام خاضعاً لموافقات الطرفين كالسابق.

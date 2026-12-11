@@ -67,6 +67,17 @@ class FamilyStoreAccount(models.Model):
             ("partner_id", "=", user.partner_id.id), ("can_delegate", "=", True),
         ])
 
+    def _verified_recipient(self):
+        self.ensure_one()
+        if not self.invitation_phone:
+            return False
+        identity = self.env["matjari.phone.identity"].sudo().search([
+            ("number", "=", self.invitation_phone), ("user_id.active", "=", True),
+            ("user_id.partner_id", "=", self.partner_id.id),
+            ("user_id.company_ids", "in", [self.company_id.id]),
+        ], limit=1)
+        return bool(identity)
+
     def _catalog(self):
         self.ensure_one()
         return self.product_ids.filtered(lambda p: p.active and p.sale_ok and
@@ -95,7 +106,7 @@ class FamilyStoreAccount(models.Model):
             if not recipient or recipient == account or not recipient.partner_id.active:
                 return False
             recipient.lock_for_update()
-            if phone_key(recipient.partner_id.phone) != number:
+            if phone_key(recipient.partner_id.phone) != number or not recipient._verified_recipient():
                 return False
             if not any(u.active and company in u.company_ids and not u._is_public()
                        for u in recipient.partner_id.user_ids):
