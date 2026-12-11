@@ -8,6 +8,7 @@
         <t t-call="portal.portal_layout">
             <main dir="rtl" class="container py-3">
                 <h2>تفويضات الأسرة</h2>
+                <a href="/my/family/statement" class="btn btn-outline-primary mb-3">كشف حركات الأسرة</a>
                 <p class="text-muted">راجع المتجر والمبلغ والأصناف. يمكنك سحب موافقتك دون إلغاء الطلبات المؤكدة سابقاً.</p>
                 <div t-if="accounts" class="mb-4">
                     <h3 class="h5">تفويض جديد في أحد متاجرك</h3>
@@ -63,6 +64,27 @@
                         </article>
                     </div>
                 </div>
+            </main>
+        </t>
+    </template>
+    <template id="family_statement" name="كشف حركات الأسرة">
+        <t t-call="portal.portal_layout">
+            <main dir="rtl" class="container py-3">
+                <a href="/my/family">تفويضات الأسرة</a>
+                <h2 class="mt-3">كشف حركات الأسرة</h2>
+                <p>يقل المتاح من سقف التفويض عند تأكيد الطلب، ويعود المبلغ عند إلغائه.</p>
+                <p t-if="not events" class="alert alert-info">لا توجد حركات لعرضها.</p>
+                <ul class="list-group mb-3">
+                    <li t-foreach="events" t-as="event" class="list-group-item">
+                        <strong t-out="event.company_id.name"/> · طلب <span t-out="event.order_id.name"/>
+                        <div><span t-if="event.owner_id.id == viewer">المشتري <span t-out="event.member_id.name"/></span>
+                            <span t-else="">صاحب الحساب <span t-out="event.owner_id.name"/></span></div>
+                        <div><span t-field="event.kind"/> · <strong t-field="event.amount"/></div>
+                        <small class="text-muted" t-field="event.create_date"/>
+                    </li>
+                </ul>
+                <a t-if="has_more" class="btn btn-outline-primary"
+                   t-att-href="'/my/family/statement?before=%s' % events[-1].id">حركات أقدم</a>
             </main>
         </t>
     </template>

@@ -228,6 +228,19 @@ class FamilyEvent(models.Model):
     _once = models.Constraint("UNIQUE(order_id, kind)", "سُجلت هذه العملية من قبل.")
 
 
+    @api.model
+    def _statement_page(self, before=0):
+        user = self.env.user
+        domain = [
+            ("company_id", "in", user.company_ids.ids),
+            "|", ("owner_id", "=", user.partner_id.id), ("member_id", "=", user.partner_id.id),
+        ]
+        if before:
+            domain.append(("id", "<", before))
+        rows = self.sudo().search(domain, order="id desc", limit=26)
+        return rows[:25], len(rows) > 25
+
+
 class FamilyConsentLog(models.Model):
     _name = "matjari.family.consent.log"
     _description = "Family invitation history"

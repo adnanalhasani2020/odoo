@@ -70,3 +70,15 @@ class FamilyPortal(CustomerPortal):
         except (ValidationError, ValueError, OverflowError):
             ok = False
         return request.redirect("/my/family" if ok else "/my/family?failed=1")
+
+    @route("/my/family/statement", type="http", auth="user", website=True, methods=["GET"])
+    def family_statement(self, before="0", **kwargs):
+        if not before.isascii() or not before.isdigit() or len(before) > 10:
+            return request.not_found()
+        events, has_more = request.env["matjari.family.event"]._statement_page(int(before))
+        values = self._prepare_portal_layout_values()
+        values.update(page_name="family_statement", events=events, has_more=has_more,
+                      viewer=request.env.user.partner_id.id)
+        response = request.render("matjari_family.family_statement", values)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response

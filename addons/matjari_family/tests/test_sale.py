@@ -104,3 +104,19 @@ class TestFamilySale(TransactionCase):
     def test_cannot_write_approval(self):
         with self.assertRaises(ValidationError):
             self.rule.write({"consent": "accepted"})
+
+    def test_statement_visibility_after_revocation(self):
+        order = self._quote(30)
+        order.action_confirm()
+        order._action_cancel()
+        self.assertTrue(self.rule.with_user(self.account)._portal_decision("revoke", 2))
+        events = self.env["matjari.family.event"]
+        for user in (self.account, self.buyer):
+            visible, more = events.with_user(user)._statement_page()
+            self.assertEqual(visible.ids, self.rule.event_ids.sorted("id", reverse=True).ids)
+            self.assertFalse(more)
+            older, _ = events.with_user(user)._statement_page(visible[0].id)
+            self.assertEqual(older.ids, visible[1:].ids)
+        other = new_test_user(self.env, login="family_unrelated", groups="base.group_portal")
+        visible, _ = events.with_user(other)._statement_page()
+        self.assertFalse(visible)
